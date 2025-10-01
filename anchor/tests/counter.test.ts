@@ -1,76 +1,100 @@
 import * as anchor from '@coral-xyz/anchor'
 import { Program } from '@coral-xyz/anchor'
-import { Keypair } from '@solana/web3.js'
-import { Counter } from '../target/types/counter'
+import { Keypair, PublicKey } from '@solana/web3.js'
+import { Voting } from '../target/types/voting'
+import {startAnchor} from "solana-bankrun";
+import {BankrunProvider} from "anchor-bankrun";
 
-describe('counter', () => {
-  // Configure the client to use the local cluster.
-  const provider = anchor.AnchorProvider.env()
-  anchor.setProvider(provider)
-  const payer = provider.wallet as anchor.Wallet
+const IDL = require('../target/idl/voting.json')
 
-  const program = anchor.workspace.Counter as Program<Counter>
+const votingAddress = new PublicKey("Count3AcZucFDPSFBAeHkQ6AvttieKUkyJ8HiQGhQwe");
 
-  const counterKeypair = Keypair.generate()
+describe('Voting', () => {
+  let context;
+  let provider;
+  let votingProgram;
 
-  it('Initialize Counter', async () => {
-    await program.methods
-      .initialize()
-      .accounts({
-        counter: counterKeypair.publicKey,
-        payer: payer.publicKey,
-      })
-      .signers([counterKeypair])
-      .rpc()
+  beforeAll(async () => {
+    context = await startAnchor("", [{name: "voting", programId: votingAddress}], []);
+    provider = new BankrunProvider(context);
 
-    const currentCount = await program.account.counter.fetch(counterKeypair.publicKey)
-
-    expect(currentCount.count).toEqual(0)
+    votingProgram = new Program<Voting>(IDL, provider);
   })
 
-  it('Increment Counter', async () => {
-    await program.methods.increment().accounts({ counter: counterKeypair.publicKey }).rpc()
+  it('Initialize Poll', async () => {
 
-    const currentCount = await program.account.counter.fetch(counterKeypair.publicKey)
+    await votingProgram.methods.initialisePoll(
+      new anchor.BN(1),
+      "Best programming language?",
+      new anchor.BN(0),
+      new anchor.BN(1759126538),
+    ).rpc();
 
-    expect(currentCount.count).toEqual(1)
-  })
+    const [pollAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8)],
+      votingAddress,
+    )
 
-  it('Increment Counter Again', async () => {
-    await program.methods.increment().accounts({ counter: counterKeypair.publicKey }).rpc()
+    const poll = await votingProgram.account.poll.fetch(pollAddress);
 
-    const currentCount = await program.account.counter.fetch(counterKeypair.publicKey)
+    console.log(poll);
 
-    expect(currentCount.count).toEqual(2)
-  })
+    expect(poll.pollId.toNumber()).toEqual(1);
+    expect(poll.description).toEqual("Best programming language?");
+    expect(poll.pollStart.toNumber()).toBeLessThan(poll.pollEnd.toNumber());
+    
+  });
 
-  it('Decrement Counter', async () => {
-    await program.methods.decrement().accounts({ counter: counterKeypair.publicKey }).rpc()
+  it('initialize candiate', async() =>{
+    await votingProgram.methods.initializeCandidate(
+      "Smooth",
+      new anchor.BN(1),
+    ).rpc();
+    await votingProgram.methods.initializeCandidate(
+      "Crunchy",
+      new anchor.BN(1),
+    ).rpc();
 
-    const currentCount = await program.account.counter.fetch(counterKeypair.publicKey)
+    const [crunchyAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8), Buffer.from("Crunchy")],
+      votingAddress
+    )
+    const crunchyCandidate = await votingProgram.account.candidate.fetch(crunchyAddress);
+    console.log(crunchyCandidate);
+    expect(crunchyCandidate.candidateVotes.toNumber()).toEqual(0)
 
-    expect(currentCount.count).toEqual(1)
-  })
+    const [smoothAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8), Buffer.from("Smooth")],
+      votingAddress
+    )
+    const SmoothAddress = await votingProgram.account.candidate.fetch(smoothAddress)
+    console.log(SmoothAddress);
+    expect(SmoothAddress.candidateVotes.toNumber()).toEqual(0)
 
-  it('Set counter value', async () => {
-    await program.methods.set(42).accounts({ counter: counterKeypair.publicKey }).rpc()
+  });
 
-    const currentCount = await program.account.counter.fetch(counterKeypair.publicKey)
+  it('vote', async () =>{
+    const [pollAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8)],
+      votingAddress,
+    )
 
-    expect(currentCount.count).toEqual(42)
-  })
+    const [smoothAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8), Buffer.from("Smooth")],
+      votingAddress
+    )
 
-  it('Set close the counter account', async () => {
-    await program.methods
-      .close()
-      .accounts({
-        payer: payer.publicKey,
-        counter: counterKeypair.publicKey,
-      })
-      .rpc()
+    await votingProgram.methods.vote(
+      "Smooth",
+      new anchor.BN(1),
+    ).accounts({
+      poll: pollAddress,
+      candidate: smoothAddress,
+    }).rpc();
 
-    // The account should no longer exist, returning null.
-    const userAccount = await program.account.counter.fetchNullable(counterKeypair.publicKey)
-    expect(userAccount).toBeNull()
-  })
+    const SmoothAddress = await votingProgram.account.candidate.fetch(smoothAddress)
+    console.log(SmoothAddress);
+    expect(SmoothAddress.candidateVotes.toNumber()).toEqual(1)
+  });
+
 })
