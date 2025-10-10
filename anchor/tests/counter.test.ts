@@ -12,20 +12,21 @@ const votingAddress = new PublicKey("Count3AcZucFDPSFBAeHkQ6AvttieKUkyJ8HiQGhQwe
 describe('Voting', () => {
   let context;
   let provider;
-  let votingProgram;
+  anchor.setProvider(anchor.AnchorProvider.env())
+  let votingProgram = anchor.workspace.Voting as Program<Voting>;
 
   beforeAll(async () => {
-    context = await startAnchor("", [{name: "voting", programId: votingAddress}], []);
-    provider = new BankrunProvider(context);
+    // context = await startAnchor("", [{name: "voting", programId: votingAddress}], []);
+    // provider = new BankrunProvider(context);
 
-    votingProgram = new Program<Voting>(IDL, provider);
+    // votingProgram = new Program<Voting>(IDL, provider);
   })
 
   it('Initialize Poll', async () => {
 
     await votingProgram.methods.initialisePoll(
       new anchor.BN(1),
-      "Best programming language?",
+      "Vote for your favourite travel destination",
       new anchor.BN(0),
       new anchor.BN(1759126538),
     ).rpc();
@@ -40,36 +41,48 @@ describe('Voting', () => {
     console.log(poll);
 
     expect(poll.pollId.toNumber()).toEqual(1);
-    expect(poll.description).toEqual("Best programming language?");
+    expect(poll.description).toEqual("Vote for your favourite travel destination");
     expect(poll.pollStart.toNumber()).toBeLessThan(poll.pollEnd.toNumber());
     
   });
 
   it('initialize candiate', async() =>{
     await votingProgram.methods.initializeCandidate(
-      "Smooth",
+      "Mountains",
       new anchor.BN(1),
     ).rpc();
     await votingProgram.methods.initializeCandidate(
-      "Crunchy",
+      "Beach",
+      new anchor.BN(1),
+    ).rpc();
+    await votingProgram.methods.initializeCandidate(
+      "City",
       new anchor.BN(1),
     ).rpc();
 
-    const [crunchyAddress] = PublicKey.findProgramAddressSync(
-      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8), Buffer.from("Crunchy")],
+    const [mountainAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8), Buffer.from("Mountains")],
       votingAddress
     )
-    const crunchyCandidate = await votingProgram.account.candidate.fetch(crunchyAddress);
-    console.log(crunchyCandidate);
-    expect(crunchyCandidate.candidateVotes.toNumber()).toEqual(0)
+    const mountainCandidate = await votingProgram.account.candidate.fetch(mountainAddress);
+    console.log(mountainCandidate);
+    expect(mountainCandidate.candidateVotes.toNumber()).toEqual(0)
 
-    const [smoothAddress] = PublicKey.findProgramAddressSync(
-      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8), Buffer.from("Smooth")],
+    const [beachAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8), Buffer.from("Beach")],
       votingAddress
     )
-    const SmoothAddress = await votingProgram.account.candidate.fetch(smoothAddress)
-    console.log(SmoothAddress);
-    expect(SmoothAddress.candidateVotes.toNumber()).toEqual(0)
+    const beachCandidate = await votingProgram.account.candidate.fetch(beachAddress)
+    console.log(beachCandidate);
+    expect(beachCandidate.candidateVotes.toNumber()).toEqual(0)
+
+    const [cityAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, 'le', 8), Buffer.from("City")],
+      votingAddress
+    )
+    const cityCandidate = await votingProgram.account.candidate.fetch(cityAddress)
+    console.log(cityCandidate);
+    expect(cityCandidate.candidateVotes.toNumber()).toEqual(0)
 
   });
 
@@ -79,7 +92,7 @@ describe('Voting', () => {
       votingAddress,
     )
 
-    const [smoothAddress] = PublicKey.findProgramAddressSync(
+    const [mountainAddress] = PublicKey.findProgramAddressSync(
       [new anchor.BN(1).toArrayLike(Buffer, 'le', 8), Buffer.from("Smooth")],
       votingAddress
     )
@@ -89,12 +102,12 @@ describe('Voting', () => {
       new anchor.BN(1),
     ).accounts({
       poll: pollAddress,
-      candidate: smoothAddress,
+      candidate: mountainAddress,
     }).rpc();
 
-    const SmoothAddress = await votingProgram.account.candidate.fetch(smoothAddress)
-    console.log(SmoothAddress);
-    expect(SmoothAddress.candidateVotes.toNumber()).toEqual(1)
+    const MountainAddress = await votingProgram.account.candidate.fetch(mountainAddress)
+    console.log(MountainAddress);
+    expect(MountainAddress.candidateVotes.toNumber()).toEqual(1)
   });
 
 })
